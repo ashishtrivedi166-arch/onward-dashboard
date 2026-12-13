@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onward Skin — Money Dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+  :root { --ink:#17171A; --mute:#55555C; --line:#E4E3DE; --bg:#F4F3EF; --good:#1B6B3A; --warn:#B4400B; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:Inter, sans-serif; }
+  .wrap { max-width:1280px; margin:0 auto; padding:32px 28px 48px; display:flex; flex-direction:column; gap:20px; }
+  h1,h2,.big { font-family:'Space Grotesk', sans-serif; margin:0; }
+  h1 { font-size:32px; } h2 { font-size:20px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); }
+  .card { background:#fff; border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:6px; }
+  .dark { background:var(--ink); color:#fff; }
+  .lbl { font-size:13px; color:var(--mute); } .dark .lbl { color:#B8B8C0; }
+  .big { font-size:28px; font-weight:700; }
+  button, input, select { min-height:44px; border-radius:10px; font:500 15px Inter, sans-serif; }
+  input, select { padding:0 12px; border:1px solid #D6D5D0; background:#fff; }
+  button { padding:0 20px; border:0; background:var(--ink); color:#fff; font-weight:600; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid #D6D5D0; }
+  button.ok { background:var(--good); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:500; }
+  .split { display:flex; flex-wrap:wrap; gap:20px; } .split > .main { flex:999 1 560px; min-width:0; } .split > .side { flex:1 1 300px; min-width:0; display:flex; flex-direction:column; gap:20px; }
+  .scroll { overflow-x:auto; }
+  .hidden { display:none !important; }
+  #login { max-width:380px; margin:12vh auto; }
+  form.entry { display:grid; gap:8px; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); }
+</style>
+</head>
+<body>
+
+<div id="login" class="card hidden">
+  <h1 style="font-size:26px">Onward dashboard</h1>
+  <label class="lbl">Email <input id="email" type="email" style="width:100%"></label>
+  <label class="lbl">Password <input id="password" type="password" style="width:100%"></label>
+  <button id="loginBtn">Sign in</button>
+  <p id="loginErr" class="lbl" style="color:var(--warn)"></p>
+</div>
+
+<div id="app" class="wrap hidden">
+  <div class="row">
+    <div>
+      <h1>Onward Skin — Money Dashboard</h1>
+      <p class="lbl" id="synced" style="margin:4px 0 0">Last synced: —</p>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <label class="lbl">Show day <input type="date" id="day"></label>
+      <button id="syncBtn">Sync now</button>
+      <button class="ghost" id="logoutBtn">Sign out</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><span class="lbl">Sales on chosen day</span><span class="big" id="sales">—</span><span class="lbl" id="split">—</span><span class="lbl" id="aov">—</span></div>
+    <div class="card"><span class="lbl">Cash in hand</span><span class="big" id="cash">—</span><span class="lbl">Latest bank balance entered</span></div>
+    <div class="card"><span class="lbl">Owed to vendors</span><span class="big" id="owed" style="color:var(--warn)">—</span><span class="lbl">Bills minus payments</span></div>
+    <div class="card"><span class="lbl">Profit this month</span><span class="big" id="profit" style="color:var(--good)">—</span><span class="lbl">Sales − ads − vendor payments</span></div>
+    <div class="card"><span class="lbl">Owed to Mondescape</span><span class="big" id="monde">—</span><span class="lbl">Money in, less repaid</span></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><span class="lbl">Ad spend on chosen day</span><span class="big" id="ads">—</span><span class="lbl" id="roas">—</span></div>
+    <div class="card"><span class="lbl">Prepaid money in · PayU</span><span class="big">—</span><span class="lbl">Connects once PayU key is added</span></div>
+    <div class="card"><span class="lbl">COD · Shadowfax + Shiprocket</span><span class="big" id="codPending">—</span><span class="lbl">COD still to collect this month</span></div>
+  </div>
+
+  <div class="card dark">
+    <span class="lbl">Midnight report</span>
+    <p style="margin:0;font-size:17px;line-height:1.5" id="report">—</p>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2>Calvin · ads manager</h2><span class="lbl">Asks Ashish first · only the admin can approve</span></div>
+    <div id="calvin" class="lbl">No suggestions yet.</div>
+  </div>
+
+  <div class="split">
+    <div class="card main">
+      <h2>Vendors</h2>
+      <div class="scroll"><table><thead><tr><th>Vendor</th><th>Paid so far</th><th>Still owed</th></tr></thead><tbody id="vendors"></tbody></table></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Live inventory</h2>
+        <span class="lbl">Jars in stock</span><b id="jars">—</b>
+        <span class="lbl">Jars sold on chosen day</span><b id="jarsDay">—</b>
+        <span class="lbl">Fragrance oil on hand</span><b id="oil">—</b>
+        <span class="lbl">100 g jar · 3–4 g oil per jar · 1 kg ≈ 250–330 jars</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Add an entry</h2>
+    <span class="lbl">Payments, bills, stock arrivals, bank balance, Mondescape. Each entry shows who added it.</span>
+    <form class="entry" id="entryForm">
+      <input type="date" name="day" required>
+      <select name="kind" id="kind"></select>
+      <input name="party" placeholder="Vendor / account">
+      <input name="amount" type="number" step="0.01" placeholder="Amount ₹">
+      <input name="quantity" type="number" step="0.001" placeholder="Jars or kg">
+      <input name="note" placeholder="Note">
+      <button>Add</button>
+    </form>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Party</th><th>₹</th><th>Qty</th><th>Note</th><th>Added by</th></tr></thead><tbody id="ledger"></tbody></table></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const inr = (n) => n == null ? '—' : '₹ ' + Math.round(n).toLocaleString('en-IN');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+let me = null, kinds = {};
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (res.status === 401) { show(false); throw new Error('signed out'); }
+  return res.json();
+}
+function show(signedIn) { $('login').classList.toggle('hidden', signedIn); $('app').classList.toggle('hidden', !signedIn); }
+
+async function load() {
+  const s = await api('/api/summary?date=' + $('day').value);
+  $('sales').textContent = inr(s.sales.total);
+  $('split').textContent = `COD ${inr(s.sales.cod)} · Prepaid ${inr(s.sales.prepaid)}`;
+  $('aov').textContent = `${s.sales.orders} orders · AOV ${inr(s.sales.aov)}`;
+  $('cash').textContent = inr(s.cashInHand);
+  $('owed').textContent = inr(s.owedToVendors);
+  $('profit').textContent = inr(s.month.profit);
+  $('monde').textContent = inr(s.owedToMondescape);
+  $('ads').textContent = inr(s.ads.spend);
+  $('roas').textContent = `ROAS ${s.ads.roas.toFixed(2)}x (Meta's count)`;
+  $('codPending').textContent = inr(s.month.codPending);
+  $('jars').textContent = s.stock.jarsInStock;
+  $('jarsDay').textContent = s.sales.jars;
+  $('oil').textContent = `${s.stock.oilKg.toFixed(2)} kg (≈ ${s.stock.jarsFromOil} jars)`;
+  $('report').innerHTML = `Made <b>${inr(s.sales.total)}</b> from ${s.sales.orders} orders. Ads spent <b>${inr(s.ads.spend)}</b>. Owed to vendors <b>${inr(s.owedToVendors)}</b>. Cash in hand <b>${inr(s.cashInHand)}</b>.`;
+  $('vendors').innerHTML = s.vendors.map((v) => `<tr><td>${esc(v.name)}</td><td>${inr(v.paid)}</td><td>${inr(v.owed)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="lbl">Add vendor bills and payments below.</td></tr>';
+  $('synced').textContent = 'Last synced: ' + (s.lastSync.map((l) => `${l.source} ${l.ok ? '✓' : '✗'} ${new Date(l.ran_at).toLocaleString('en-IN')}`).join(' · ') || 'never');
+
+  const c = await api('/api/calvin');
+  $('calvin').innerHTML = c.length ? c.map((x) => `
+    <div class="row" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:8px">
+      <div><b>${esc(x.target)}: ${esc(x.change_text)}</b><div class="lbl">Why: ${esc(x.reason)} · Score ${x.score ?? '—'}/10 · ${esc(x.status)}</div></div>
+      ${x.status === 'pending' && me.role === 'admin' ? `<div class="row"><button class="ok" data-id="${x.id}" data-d="approve">Approve</button><button class="ghost" data-id="${x.id}" data-d="decline">Decline</button></div>` : ''}
+    </div>`).join('') : 'No suggestions yet.';
+
+  const l = await api('/api/ledger');
+  kinds = l.kinds;
+  $('kind').innerHTML = Object.entries(kinds).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('ledger').innerHTML = l.rows.map((r) => `<tr><td>${r.day.slice(0,10)}</td><td>${esc(kinds[r.kind] || r.kind)}</td><td>${esc(r.party)}</td><td>${inr(r.amount)}</td><td>${Number(r.quantity) || ''}</td><td>${esc(r.note)}</td><td>${esc(r.added_by)}</td></tr>`).join('');
+}
+
+$('calvin').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  await api(`/api/calvin/${b.dataset.id}/${b.dataset.d}`, { method: 'POST' }); load();
+});
+$('loginBtn').onclick = async () => {
+  const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: $('email').value, password: $('password').value }) });
+  const body = await res.json();
+  if (!res.ok) { $('loginErr').textContent = body.error; return; }
+  me = body; show(true); load();
+};
+$('logoutBtn').onclick = async () => { await api('/api/logout', { method: 'POST' }); show(false); };
+$('syncBtn').onclick = async () => { $('syncBtn').textContent = 'Syncing…'; await api('/api/sync', { method: 'POST' }); $('syncBtn').textContent = 'Sync now'; load(); };
+$('day').onchange = load;
+$('entryForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api('/api/ledger', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+  if (r.error) return alert(r.error);
+  e.target.reset(); load();
+};
+
+$('day').value = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+fetch('/api/me').then((r) => r.ok ? r.json() : null).then((u) => { if (u) { me = u; show(true); load(); } else show(false); });
+</script>
+</body>
+</html>
