@@ -50,14 +50,14 @@
       <p class="lbl" id="synced" style="margin:4px 0 0">Last synced: —</p>
     </div>
     <div class="row" style="justify-content:flex-end">
-      <label class="lbl">Show day <input type="date" id="day"></label>
+      <label class="lbl">From <input type="date" id="day0"></label><label class="lbl">To <input type="date" id="day"></label><select id="preset" aria-label="Quick range"><option value="">Quick pick</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="m">This month</option><option value="all">Since launch</option></select>
       <button id="syncBtn">Sync now</button>
       <button class="ghost" id="logoutBtn">Sign out</button>
     </div>
   </div>
 
   <div class="grid">
-    <div class="card"><span class="lbl">Sales on chosen day</span><span class="big" id="sales">—</span><span class="lbl" id="split">—</span><span class="lbl" id="aov">—</span></div>
+    <div class="card"><span class="lbl" id="salesLbl">Sales</span><span class="big" id="sales">—</span><span class="lbl" id="split">—</span><span class="lbl" id="aov">—</span></div>
     <div class="card"><span class="lbl">Cash in hand</span><span class="big" id="cash">—</span><span class="lbl">Latest bank balance entered</span></div>
     <div class="card"><span class="lbl">Owed to vendors</span><span class="big" id="owed" style="color:var(--warn)">—</span><span class="lbl">Bills minus payments</span></div>
     <div class="card"><span class="lbl">Profit this month</span><span class="big" id="profit" style="color:var(--good)">—</span><span class="lbl">Sales − ads − vendor payments</span></div>
@@ -65,11 +65,13 @@
   </div>
 
   <div class="grid">
-    <div class="card"><span class="lbl">Ad spend on chosen day</span><span class="big" id="ads">—</span><span class="lbl" id="roas">—</span></div>
+    <div class="card"><span class="lbl">Ad spend</span><span class="big" id="ads">—</span><span class="lbl" id="roas">—</span></div>
     <div class="card"><span class="lbl">Prepaid money in · PayU</span><span class="big">—</span><span class="lbl">Connects once PayU key is added</span></div>
     <div class="card"><span class="lbl">COD · Shadowfax + Shiprocket</span><span class="big" id="codPending">—</span><span class="lbl">COD still to collect this month</span></div>
   </div>
 
+  <style>.bars{display:flex;align-items:flex-end;gap:3px;height:170px}.bars div{flex:1;display:flex;align-items:flex-end;gap:1px;height:100%;cursor:pointer}.bars i{flex:1;display:block;border-radius:3px 3px 0 0}.bars .sel{outline:2px solid var(--good);outline-offset:1px}</style>
+  <div class="card"><div class="row"><h2>Sales vs ad spend, day by day</h2><span class="lbl"><span style="color:#17171A">■</span> Sales &nbsp;<span style="color:#D97757">■</span> Ad spend · tap a day</span></div><div class="bars" id="bars"></div></div>
   <div class="card dark">
     <span class="lbl">Midnight report</span>
     <p style="margin:0;font-size:17px;line-height:1.5" id="report">—</p>
@@ -89,7 +91,7 @@
       <div class="card">
         <h2>Live inventory</h2>
         <span class="lbl">Jars in stock</span><b id="jars">—</b>
-        <span class="lbl">Jars sold on chosen day</span><b id="jarsDay">—</b>
+        <span class="lbl">Jars sold in these dates</span><b id="jarsDay">—</b>
         <span class="lbl">Fragrance oil on hand</span><b id="oil">—</b>
         <span class="lbl">100 g jar · 3–4 g oil per jar · 1 kg ≈ 250–330 jars</span>
       </div>
@@ -126,7 +128,13 @@ async function api(path, opts = {}) {
 function show(signedIn) { $('login').classList.toggle('hidden', signedIn); $('app').classList.toggle('hidden', !signedIn); }
 
 async function load() {
-  const s = await api('/api/summary?date=' + $('day').value);
+  if ($('day0').value > $('day').value) $('day0').value = $('day').value;
+  const s = await api(`/api/summary?from=${$('day0').value}&to=${$('day').value}`);
+  const fmt = (x) => new Date(x + 'T12:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const label = s.from === s.day ? fmt(s.day) : `${fmt(s.from)} – ${fmt(s.day)}`;
+  $('salesLbl').textContent = 'Sales · ' + label;
+  const max = Math.max(1, ...s.daily.map((d) => Math.max(d.sales, d.spend)));
+  $('bars').innerHTML = s.daily.map((d) => `<div data-d="${d.day}" title="${d.day}: sales ${inr(d.sales)}, ads ${inr(d.spend)}" class="${d.day >= s.from && d.day <= s.day ? 'sel' : ''}"><i style="height:${d.sales / max * 100}%;background:#17171A"></i><i style="height:${d.spend / max * 100}%;background:#D97757"></i></div>`).join('');
   $('sales').textContent = inr(s.sales.total);
   $('split').textContent = `COD ${inr(s.sales.cod)} · Prepaid ${inr(s.sales.prepaid)}`;
   $('aov').textContent = `${s.sales.orders} orders · AOV ${inr(s.sales.aov)}`;
@@ -140,7 +148,7 @@ async function load() {
   $('jars').textContent = s.stock.jarsInStock;
   $('jarsDay').textContent = s.sales.jars;
   $('oil').textContent = `${s.stock.oilKg.toFixed(2)} kg (≈ ${s.stock.jarsFromOil} jars)`;
-  $('report').innerHTML = `Made <b>${inr(s.sales.total)}</b> from ${s.sales.orders} orders. Ads spent <b>${inr(s.ads.spend)}</b>. Owed to vendors <b>${inr(s.owedToVendors)}</b>. Cash in hand <b>${inr(s.cashInHand)}</b>.`;
+  $('report').innerHTML = `${label}: made <b>${inr(s.sales.total)}</b> from ${s.sales.orders} orders. Ads spent <b>${inr(s.ads.spend)}</b>. Owed to vendors <b>${inr(s.owedToVendors)}</b>. Cash in hand <b>${inr(s.cashInHand)}</b>.`;
   $('vendors').innerHTML = s.vendors.map((v) => `<tr><td>${esc(v.name)}</td><td>${inr(v.paid)}</td><td>${inr(v.owed)}</td></tr>`).join('')
     || '<tr><td colspan="3" class="lbl">Add vendor bills and payments below.</td></tr>';
   $('synced').textContent = 'Last synced: ' + (s.lastSync.map((l) => `${l.source} ${l.ok ? '✓' : '✗'} ${new Date(l.ran_at).toLocaleString('en-IN')}`).join(' · ') || 'never');
@@ -171,7 +179,13 @@ $('loginBtn').onclick = async () => {
 };
 $('logoutBtn').onclick = async () => { await api('/api/logout', { method: 'POST' }); show(false); };
 $('syncBtn').onclick = async () => { $('syncBtn').textContent = 'Syncing…'; await api('/api/sync', { method: 'POST' }); $('syncBtn').textContent = 'Sync now'; load(); };
-$('day').onchange = load;
+$('day').onchange = load; $('day0').onchange = load;
+$('bars').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b) { $('day').value = $('day0').value = b.dataset.d; load(); } });
+$('preset').onchange = (e) => { const v = e.target.value; if (!v) return; const t = todayIST(); $('day').value = t;
+  const d = new Date(t + 'T12:00');
+  if (v === 'all') $('day0').value = '2026-11-17'; else if (v === 'm') $('day0').value = t.slice(0, 8) + '01';
+  else { d.setDate(d.getDate() - (Number(v) - 1)); $('day0').value = d.toISOString().slice(0, 10); }
+  e.target.value = ''; load(); };
 $('entryForm').onsubmit = async (e) => {
   e.preventDefault();
   const r = await api('/api/ledger', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
@@ -179,7 +193,8 @@ $('entryForm').onsubmit = async (e) => {
   e.target.reset(); load();
 };
 
-$('day').value = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+function todayIST() { return new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); }
+$('day').value = $('day0').value = todayIST();
 fetch('/api/me').then((r) => r.ok ? r.json() : null).then((u) => { if (u) { me = u; show(true); load(); } else show(false); });
 </script>
 </body>

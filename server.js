@@ -63,17 +63,18 @@ app.get('/api/me', auth, (req, res) => res.json(req.session.user));
 
 // All numbers for one day (IST) plus the running totals.
 app.get('/api/summary', auth, async (req, res) => {
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date
-    : new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const isDate = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+  const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const day = isDate(req.query.to) ? req.query.to : isDate(req.query.date) ? req.query.date : todayIST;
+  const from = isDate(req.query.from) && req.query.from <= day ? req.query.from : day;
   const one = async (sql, params = []) => (await pool.query(sql, params)).rows[0];
 
   const sales = await one(`
     SELECT count(*)::int AS orders, coalesce(sum(total),0) AS sales,
            coalesce(sum(cod_amount),0) AS cod, coalesce(sum(prepaid_amount),0) AS prepaid,
            coalesce(sum(jars),0)::int AS jars
-    FROM orders WHERE NOT cancelled AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = $1`, [day]);
-  const ads = await one(`SELECT coalesce(spend,0) AS spend, coalesce(purchase_value,0) AS value FROM ad_spend WHERE day=$1`, [day])
-    || { spend: 0, value: 0 };
+    FROM orders WHERE NOT cancelled AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2`, [from, day]);
+  const ads = await one(`SELECT coalesce(sum(spend),0) AS spend, coalesce(sum(purchase_value),0) AS value FROM ad_spend WHERE day BETWEEN $1 AND $2`, [from, day]);
   const month = await one(`
     SELECT coalesce(sum(total),0) AS sales, coalesce(sum(cod_amount),0) AS cod_pending
     FROM orders WHERE NOT cancelled AND date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') = date_trunc('month', $1::date)`, [day]);
@@ -95,8 +96,14 @@ app.get('/api/summary', auth, async (req, res) => {
   const jarsInStock = sum('jars_in', 'qty') - jarsSold.n;
   const oilKg = sum('oil_in', 'qty') - sum('oil_used', 'qty');
   const n = (x) => Number(x);
+  const daily = (await pool.query(`
+    SELECT to_char(d, 'YYYY-MM-DD') AS day,
+      (SELECT coalesce(sum(total),0) FROM orders WHERE NOT cancelled AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = d::date) AS sales,
+      (SELECT coalesce(sum(spend),0) FROM ad_spend WHERE day = d::date) AS spend
+    FROM generate_series($2::date, $1::date, '1 day') d`, [day, process.env.SYNC_START || '2026-11-17'])).rows
+    .map((r) => ({ day: r.day, sales: Number(r.sales), spend: Number(r.spend) }));
   res.json({
-    day,
+    day, from, daily,
     sales: { total: n(sales.sales), cod: n(sales.cod), prepaid: n(sales.prepaid), orders: sales.orders,
       aov: sales.orders ? n(sales.sales) / sales.orders : 0, jars: sales.jars },
     ads: { spend: n(ads.spend), roas: n(ads.spend) ? n(ads.value) / n(ads.spend) : 0 },
